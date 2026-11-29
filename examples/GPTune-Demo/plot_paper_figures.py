@@ -36,7 +36,8 @@ Figures 2-5 of the comparative-study paper, drawn at their printed size from the
 Text is set at its printed size (8 pt, STIX serif like the paper's Times, Computer Modern math), with
 TrueType fonts in the PDFs.  The four optimizers keep one color and one marker in every figure; the
 palette passes colorblind (deuteranopia, protanopia, tritanopia) separation over all pairs and 3:1
-contrast against white.
+contrast against white.  In the training-time panels of the two scaling figures a black + ('wrong fit') marks each run
+that never recorded a negative -log likelihood (training_failed).
 
     python plot_paper_figures.py [output directory] [--png]
 """
@@ -113,8 +114,42 @@ def run_stats(directories, objtype, fmt=None, recursive=True, required=True):
             runs.setdefault(run["optimizer"], {})[n] = {
                 "time_model": first(stats["time_model"]),
                 "time_per_eval": first(stats["time_model_per_likelihoodeval"]),
-                "evaluations": first(stats["modeling_iteration"])}
+                "evaluations": first(stats["modeling_iteration"]),
+                "final": final_nll(run, path, objtype, n)}
     return runs
+
+
+def final_nll(run, path, objtype, n):
+    """(-log likelihood at the hyperparameters a run returned, lowest -log likelihood the run recorded): the first
+    from its run_stats file or, for the runs whose run_stats were recovered from the driver log (no final_nll),
+    from the last row of its training_iterations file; the second from that file (the first without it). None
+    without either"""
+    history = os.path.join(os.path.dirname(path), "training_iterations_obj%d_N%d_%s.csv"
+                           % (objtype, n, run["optimizer"].replace(" ", "_")))
+    rows = None
+    if os.path.exists(history):
+        rows = np.atleast_1d(np.genfromtxt(history, delimiter=",", names=True))
+        if not (rows.size and rows.dtype.names and "nll" in rows.dtype.names):
+            rows = None
+    if run.get("final_nll") is not None:
+        final = run["final_nll"]
+    elif rows is not None:
+        final = float(rows["nll"][-1])
+    else:
+        return None
+    lowest = min(final, float(np.min(rows["nll"]))) if rows is not None else final
+    return final, lowest
+
+
+def training_failed(stats, n):
+    """a run whose training failed (Figs. 5 and 6, 'wrong fit'): it never recorded a negative -log likelihood (user
+    decisions 27 Nov 2026: a run that returns a positive value after passing through a negative one, and a run
+    that returns a value below N/2 log(noise variance), impossible for K + noise I and so a broken build, are not
+    marked)"""
+    if stats.get("final") is None:
+        return False
+    final, lowest = stats["final"]
+    return lowest > 0
 
 
 def log_axes(ax, xminor=True):
@@ -133,6 +168,18 @@ def draw_series(ax, runs, key, optimizers=OPTIMIZERS, **extra):
         if counts:
             style = line_style(optimizer, **extra)
             ax.plot(counts, [series[n][key] for n in counts], **style)
+            # (training time panels only, user decision 27 Nov 2026)
+            failed = [n for n in counts if key == "time_model" and training_failed(series[n], n)]
+            if failed:
+                ax.plot(failed, [series[n][key] for n in failed], **FAILED)
+
+
+# a black + ('wrong fit') over the training-time point of each run that never recorded a negative -log likelihood
+FAILED = dict(color="black", marker="+", linestyle="none", markersize=6, markeredgewidth=0.9, zorder=6)
+
+
+def failed_handle():
+    return Line2D([], [], label="wrong fit", **FAILED)
 
 
 def save(fig, out_dir, name, png):
@@ -200,8 +247,8 @@ def figure_scaling_sparse(out_dir, png):
     axes[0, 0].set_ylabel("time per evaluation (s)")
     axes[1, 0].set_ylabel("training time (s)")
     fig.tight_layout(h_pad=0.5, w_pad=1.0, rect=(0, 0, 1, 0.93))
-    fig.legend(handles=optimizer_handles() + model_handles(), loc="upper center", bbox_to_anchor=(0.5, 1.0),
-               ncol=6, frameon=False, columnspacing=1.6, handlelength=3.2)
+    fig.legend(handles=optimizer_handles() + model_handles() + [failed_handle()], loc="upper center",
+               bbox_to_anchor=(0.5, 1.0), ncol=7, frameon=False, columnspacing=1.0, handlelength=2.8)
     save(fig, out_dir, "scaling_sparse", png)
 
 
@@ -443,40 +490,47 @@ def figure_h2_hodlr_scaling(out_dir, png):
       (a) objective 1 (oscillatory 1D) on CPUs: H2 scal_obj1_h2cpu (unrestricted length scale) with
           scal_obj1ls_h2cpu (length scale in [0.02, 0.03]) taking precedence where both have the run, i.e. from
           1.6M on; HODLR scal_obj1ls_hodlrcpu (restricted throughout)
-      (b) objective 2 (2D isotropic) on GPUs: H2 scal_h2gpu_2d_iso to 1.6M, HODLR scal_hodlrgpu_2d_iso to 200k
-      (c) objective 4 (2D anisotropic) on GPUs, scaled-coordinate tree: H2 scal_h2gpu_2d_aniso_scaled at 100k,
-          200k and 1.6M, and the earlier raw-coordinate runs scal_h2gpu_2d_aniso at 400k and 800k (dagger);
-          HODLR scal_hodlrgpu_2d_aniso_scaled to 200k
-      (d) objective 5 (3D anisotropic) on GPUs: H2 scal_h2gpu_3d_aniso_scaled at 50k, 100k and 400k, and the
-          raw-coordinate scal_h2gpu_3d_aniso at 200k (dagger); HODLR scal_hodlrgpu_3d_aniso_scaled at 25k
+      (b) objective 2 (2D isotropic) on GPUs: H2 scal_h2gpu_2d_iso to 1.6M, and at 3.2M with FD and gradient L-BFGS
+          only (job 62064051, run_h2_2d_iso_large_interactive.sh); HODLR scal_hodlrgpu_2d_iso to 200k
+      (c) objective 4 (2D anisotropic) on GPUs, scaled-coordinate tree: H2 scal_h2gpu_2d_aniso_scaled at 100k to
+          1.6M (400k and 800k: the reruns of 27 Nov 2026, jobs 62104989/62106369, run_h2_aniso_scaled_reruns.sh,
+          which replaced the raw-coordinate dagger runs scal_h2gpu_2d_aniso); HODLR scal_hodlrgpu_2d_aniso_scaled to 200k
+      (d) objective 5 (3D anisotropic) on GPUs: H2 scal_h2gpu_3d_aniso_scaled at 50k, 100k, 200k (rerun of 27 Nov
+          2026, job 62104988; until it is in, the raw-coordinate scal_h2gpu_3d_aniso run with a dagger) and 400k,
+          and at 800k with gradient L-BFGS only (job 62058976, run_h2_3d_large_interactive.sh); HODLR
+          scal_hodlrgpu_3d_aniso_scaled at 25k. 3D stops at 800k: at 1.6M (job 62108320, 8 ranks on 80 GB A100s)
+          the first factorization exhausted the GPU heap at level 2, and the user dropped 1.6M (27 Nov 2026)
     The GPU runs are the rows of the former Table IX (tab:h2gpu) and the larger H2 runs: ButterflyPACK 3f05cd5
     (iso) and eef6ed0/eb5e78b (scaled) to 800k, 1d3d6d1 at 1.6M and for the 3D 50k and 400k runs
     (submit_h2_large.sh, submit_aniso_scaled.sh; no MALA). Every MCMC and MALA run stopped at its time cap,
     3x the shorter L-BFGS training."""
+    # (b) spans 5 octaves: labels every 4x, as in (a), so that they do not overlap, plus the 3.2M end
+    scaled_3d_200k = os.path.exists(os.path.join(CMP, "scal_h2gpu_3d_aniso_scaled", "run_stats_obj5_N200000_gradient.json"))
     columns = [("(a) 1D oscillatory, CPU",
                 run_stats([os.path.join(CMP, "scal_obj1_h2cpu"), os.path.join(CMP, "scal_obj1ls_h2cpu")], 1, fmt=7),
                 run_stats([os.path.join(CMP, "scal_obj1ls_hodlrcpu")], 1, fmt=1),
                 [1e5, 4e5, 1.6e6, 6.4e6, 2.56e7], ["100k", "400k", "1.6M", "6.4M", "25.6M"], (8e4, 3.2e7)),
                ("(b) 2D isotropic, GPU",
-                table_runs([("scal_h2gpu_2d_iso", [100000, 200000, 400000, 800000, 1600000])], 2, 7),
+                table_runs([("scal_h2gpu_2d_iso", [100000, 200000, 400000, 800000, 1600000, 3200000])], 2, 7),
                 # (HODLR 200k MCMC sampled for 0.5 s, 1 step: its cap, 3x the shorter L-BFGS training, came from
                 #  the 0.17 s of the failed gradient run, so its training time measures nothing; its 4 evaluations
                 #  still give its time per evaluation)
                 table_runs([("scal_hodlrgpu_2d_iso", [100000, 200000])], 2, 1),
-                [1e5, 2e5, 4e5, 8e5, 1.6e6], ["100k", "200k", "400k", "800k", "1.6M"], (8.5e4, 1.9e6)),
+                [1e5, 2e5, 4e5, 8e5, 1.6e6, 3.2e6], ["100k", "", "400k", "", "1.6M", "3.2M"], (8.5e4, 3.8e6)),
                ("(c) 2D anisotropic, GPU",
                 # (1.6M without gradient L-BFGS: its derivative compression for the long length scale took
                 #  151 s per evaluation (median) against 1.4 s at 200k, a ButterflyPACK slowdown, 20 Nov 2026)
-                table_runs([("scal_h2gpu_2d_aniso_scaled", [100000, 200000]),
-                            ("scal_h2gpu_2d_aniso_scaled", [1600000], ("gradient",)),
-                            ("scal_h2gpu_2d_aniso", [400000, 800000])], 4, 7),
+                table_runs([("scal_h2gpu_2d_aniso_scaled", [100000, 200000, 400000, 800000]),
+                            ("scal_h2gpu_2d_aniso_scaled", [1600000], ("gradient",))], 4, 7),
                 table_runs([("scal_hodlrgpu_2d_aniso_scaled", [100000, 200000])], 4, 1),
-                [1e5, 2e5, 4e5, 8e5, 1.6e6], ["100k", "200k", "400k\u2020", "800k\u2020", "1.6M"], (8.5e4, 1.9e6)),
+                [1e5, 2e5, 4e5, 8e5, 1.6e6], ["100k", "200k", "400k", "800k", "1.6M"], (8.5e4, 1.9e6)),
                ("(d) 3D anisotropic, GPU",
-                table_runs([("scal_h2gpu_3d_aniso_scaled", [50000, 100000, 400000]),
-                            ("scal_h2gpu_3d_aniso", [200000])], 5, 7),
+                table_runs([("scal_h2gpu_3d_aniso_scaled", [50000, 100000, 200000, 400000, 800000])]
+                           + ([] if scaled_3d_200k else [("scal_h2gpu_3d_aniso", [200000])]), 5, 7),
                 table_runs([("scal_hodlrgpu_3d_aniso_scaled", [25000])], 5, 1),
-                [2.5e4, 5e4, 1e5, 2e5, 4e5], ["25k", "50k", "100k", "200k\u2020", "400k"], (2.1e4, 4.7e5))]
+                # (labels every 4x and at the 800k end, as in (a) and (b); the dagger marks a raw-coordinate 200k)
+                [2.5e4, 5e4, 1e5, 2e5, 4e5, 8e5], ["25k", "", "100k", "" if scaled_3d_200k else "\u2020", "400k", "800k"],
+                (2.1e4, 1.05e6))]
     broken = {"(b) 2D isotropic, GPU": {("mcmc", 200000)}}
     fig, axes = plt.subplots(2, 4, figsize=(7.0, 3.6), sharex="col", sharey="row")
     for col, (title, h2, hodlr, ticks, labels, xlim) in enumerate(columns):
@@ -485,6 +539,8 @@ def figure_h2_hodlr_scaling(out_dir, png):
             draw_series(ax, without(hodlr, broken.get(title, set())) if key == "time_model" else hodlr, key,
                         hollow=True, linestyle="--")
             draw_series(ax, h2, key)
+            if key == "time_per_eval":
+                order_n_line(ax, h2.get("gradient", {}), key)
             log_axes(ax)
             ax.set_xticks(ticks)
             ax.set_xticklabels(labels)
@@ -497,9 +553,25 @@ def figure_h2_hodlr_scaling(out_dir, png):
     axes[0, 0].set_ylabel("time per evaluation (s)")
     axes[1, 0].set_ylabel("training time (s)")
     fig.tight_layout(h_pad=0.5, w_pad=0.6, rect=(0, 0, 1, 0.93))
-    fig.legend(handles=optimizer_handles() + format_handles(), loc="upper center", bbox_to_anchor=(0.5, 1.0),
-               ncol=6, frameon=False, columnspacing=1.6)
+    fig.legend(handles=optimizer_handles() + format_handles() + [failed_handle(),
+               Line2D([], [], label="$\\mathcal{O}(N)$", **ORDER_N)], loc="upper center",
+               bbox_to_anchor=(0.5, 1.0), ncol=8, frameon=False, columnspacing=1.0)
     save(fig, out_dir, "h2_vs_hodlr_scaling", png)
+
+
+# O(N) guide in the top panels of Fig. 5 (user request, 27 Nov 2026): slope 1, just below every H2 gradient L-BFGS
+# point (ORDER_N_FACTOR times the smallest time/N among them), drawn over their range of N; named in the legend
+ORDER_N_FACTOR = 0.7
+ORDER_N = dict(color="black", linestyle=":", linewidth=0.9)
+
+
+def order_n_line(ax, series, key, factor=ORDER_N_FACTOR):
+    counts = sorted(n for n in series if series[n][key] is not None)
+    if len(counts) < 2:
+        return
+    c = factor * min(series[n][key] / n for n in counts)
+    x = np.array([counts[0], counts[-1]], dtype=float)
+    ax.plot(x, c * x, zorder=2, **ORDER_N)
 
 
 def format_handles():

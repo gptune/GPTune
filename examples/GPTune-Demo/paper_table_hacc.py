@@ -35,12 +35,14 @@ for name, runs in [("1D osc CPU (Fig 2a)", [("scal_obj1_h2cpu", 7), ("scal_obj1_
 # iterates, MCMC/MALA best samples). A recorded value below N/2 log(sigma^2) (hp_0 = log sigma^2 of that row) is
 # impossible, since K = K_f + sigma^2 I with K_f positive semidefinite, and is dropped (broken 1D oscillatory runs).
 N200 = 200000
-RUNS200 = [("1D oscillatory", ["scal_obj1_h2cpu"], ["scal_obj1_hodlrcpu", "scal_obj1ls_hodlrcpu"]),  # CPU, Figs. 2a/4a
+# scal_obj1_h2cpu_rmse200k: rerun (job 62079121, 26 Nov 2026) of the 200k gradient and FD runs of scal_obj1_h2cpu (job
+# 59468510, whose drivers failed after training, so they have no test RMSE), same settings, with test scoring
+RUNS200 = [("1D oscillatory", ["scal_obj1_h2cpu", "scal_obj1_h2cpu_rmse200k"], ["scal_obj1_hodlrcpu", "scal_obj1ls_hodlrcpu"]),  # CPU, Figs. 2a/4a
            ("1D Schwefel", ["scal_1d_h2gpu"], ["scal_1d_hodlrgpu"]),
            ("2D isotropic", ["scal_h2gpu_2d_iso"], ["scal_hodlrgpu_2d_iso"]),
            ("2D anisotropic", ["scal_h2gpu_2d_aniso_scaled"], ["scal_hodlrgpu_2d_aniso_scaled"]),
            ("3D isotropic", ["scal_h2gpu_3d_iso"], []),
-           ("3D anisotropic", ["scal_h2gpu_3d_aniso"], [])]  # raw coordinates (dagger in Fig. 4d); no FD worker log
+           ("3D anisotropic", ["scal_h2gpu_3d_aniso_scaled"], [])]  # scaled coordinates: rerun job 62104988 (27 Nov 2026) of the raw-coordinate scal_h2gpu_3d_aniso 200k point
 SUFFIX = {"gradient": "grad", "finite_difference": "fd", "mcmc": "mcmc", "mala": "mala"}
 def run_logs(run):
     """{optimizer: worker log} of the 200k runs in a run directory; the unsuffixed log belongs to the optimizer
@@ -63,15 +65,29 @@ def best_nll(run):
         if ok.any():
             best = min(best, a["nll"][ok].min()) if best is not None else a["nll"][ok].min()
     return best, dropped
-print("\nN = 200k: max rank over all builds, min -log likelihood over all recorded values")
+def best_rmse(run):
+    """lowest test RMSE (1,000 points) at the returned hyperparameters (last history entry) of the L-BFGS runs at 200k
+    (Table II, 26 Nov 2026: L-BFGS only, so that the RMSE belongs to a fitted optimum; the capped samplers can land on
+    hyperparameters with a lucky test RMSE far from it)"""
+    best = None
+    for opt in ("gradient", "finite_difference"):
+        for f in glob.glob(os.path.join(C, run, "training_metrics_obj*_N%d_%s.csv" % (N200, opt))):
+            a = np.atleast_1d(np.genfromtxt(f, delimiter=",", names=True))
+            r = a["rmse"][np.isfinite(a["rmse"])] if a.size and a.dtype.names else []
+            if len(r):
+                best = min(best, r[-1]) if best is not None else r[-1]
+    return best
+print("\nN = 200k: max rank over all builds, min -log likelihood over all recorded values, min L-BFGS test RMSE")
 for name, h2, hodlr in RUNS200:
     cells = []
     for runs in (h2, hodlr):
         if not runs:
-            cells.append("%5s %15s" % ("-", "-")); continue
+            cells.append("%5s %15s %9s" % ("-", "-", "-")); continue
         ranks = [x[1] for run in runs for f in run_logs(run).values() for x in k_builds(f)[1]]
         nll = [best_nll(run) for run in runs]
         best = min(b for b, _ in nll if b is not None)
         dropped = [d for _, ds in nll for d in ds]
-        cells.append("%5d %15.2f" % (max(ranks), best) + ("  (dropped %s)" % ", ".join(dropped) if dropped else ""))
+        rmse = [r for r in (best_rmse(run) for run in runs) if r is not None]
+        cells.append("%5d %15.2f %9s" % (max(ranks), best, "%.2e" % min(rmse) if rmse else "-")
+                     + ("  (dropped %s)" % ", ".join(dropped) if dropped else ""))
     print("%-15s H2 %s | HODLR %s" % (name, cells[0], cells[1]))
