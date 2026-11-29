@@ -10,9 +10,9 @@
 # the CUDA toolkit are taken from the system. nvCOMP, which NVIDIA distributes only as a binary archive, is
 # downloaded. The versions are those of the paper runs (November 2026):
 #   OpenBLAS v0.3.30, ScaLAPACK v2.2.0, MAGMA 2.10.0, nvCOMP 5.3.0.16 (CUDA 13), ParMETIS 4.0.3,
-#   SuperLU_DIST 7e73329b + patches/superlu_dist/pdbridge_refactor_3d.patch (refactorization with a reused
-#   sparsity pattern in the Python bridge, 2D and 3D, and the 3D refactorization fix for npdep > 1),
-#   ButterflyPACK 1d3d6d1 (branch H2_optimization), george 6fdac96 (github.com/gptune/george).
+#   ButterflyPACK 1d3d6d1 (branch H2_optimization), george 6fdac96 (github.com/gptune/george),
+#   except SuperLU_DIST, which is the latest commit of its master branch (github.com/xiaoyeli/superlu_dist).
+#   Its Python bridge refactors with a reused sparsity pattern, in 2D and 3D, since cbe6fa10 (29 Nov 2026).
 #
 # Nothing is deleted or overwritten. A component whose directory already exists is left as it is and not
 # rebuilt; the Python packages and george are skipped if george is already installed in GP_PYTHONUSERBASE.
@@ -30,6 +30,7 @@
 #   SUPERLU_DIR        SuperLU_DIST checkout, built in $SUPERLU_DIR/build (default
 #                      examples/SuperLU_DIST/superlu_dist_gpu, where examples/GPTune-Demo/superlu_gpu_env.sh
 #                      looks for it)
+#   SUPERLU_COMMIT     SuperLU_DIST commit to build (default: the latest commit of master)
 #   GP_PYTHONUSERBASE  user site for mpi4py, george and GPTune's Python requirements (default the one that
 #                      run_env.sh uses, $HOME/.local/perlmutter/python-3.13/26.8.1)
 #   GPTUNE_BUILD_DIR   build directory of lib_gptuneclcm (default $GPTUNEROOT/build, where GPTune/lcm.py looks)
@@ -60,8 +61,7 @@ SCALAPACK_TAG=v2.2.0
 MAGMA_VERSION=2.10.0
 NVCOMP_ARCHIVE=nvcomp-linux-x86_64-5.3.0.16_cuda13-archive
 PARMETIS_VERSION=4.0.3
-SUPERLU_COMMIT=7e73329b2c2ac47dde14bf8bc4fa2704e281e65c
-SUPERLU_PATCH=$GPTUNEROOT/patches/superlu_dist/pdbridge_refactor_3d.patch
+SUPERLU_COMMIT=${SUPERLU_COMMIT:-}
 BPACK_COMMIT=${BPACK_COMMIT:-1d3d6d1afe8ea3a05de2b2365bc2640d221442db}
 GEORGE_COMMIT=${GEORGE_COMMIT:-6fdac9628968c82406597c3468a66e839ecc1157}
 
@@ -217,8 +217,8 @@ superlu() {
 	fi
 	git clone https://github.com/xiaoyeli/superlu_dist.git $SUPERLU_DIR
 	cd $SUPERLU_DIR
-	git checkout -q $SUPERLU_COMMIT
-	git apply $SUPERLU_PATCH
+	[ -n "$SUPERLU_COMMIT" ] && git checkout -q $SUPERLU_COMMIT
+	echo "SuperLU_DIST $(git log -1 --format='%h %ad %s' --date=short)"
 	mkdir build
 	cd build
 	# the CUDA triangular solve needs SLU_HAVE_LAPACK (TPL_ENABLE_LAPACKLIB)
@@ -376,7 +376,9 @@ cat <<EOF
 
 Done. To use this build:
   source $PREFIX/gp_gpu_env.sh
-The launchers source run_env.sh, which sets PYTHONUSERBASE=\$HOME/.local/perlmutter/python-3.13/26.8.1 and
-PYTHONPATH from it; with the defaults of this script (GP_PYTHONUSERBASE, BPACK_DIR, SUPERLU_DIR) they use this
-build directly. examples/GPTune-Demo/test_GP_h2_unstructured.sh takes another ButterflyPACK through BPACK_DIR.
+A smoke test of this build, an H2 and a Wendland GP on one GPU node: example_scripts/run_perlmutter_gp_gpu_smoke.sh
+(GP_ENV=$PREFIX/gp_gpu_env.sh). The launchers in examples/GPTune-Demo source run_env.sh, which sets
+PYTHONUSERBASE=\$HOME/.local/perlmutter/python-3.13/26.8.1 and PYTHONPATH from it; with the defaults of this script
+(GP_PYTHONUSERBASE, BPACK_DIR, SUPERLU_DIR) they use this build, except that test_GP_h2_unstructured.sh puts its own
+MAGMA and nvCOMP on LD_LIBRARY_PATH. It takes another ButterflyPACK through BPACK_DIR.
 EOF
