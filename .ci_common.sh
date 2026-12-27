@@ -32,6 +32,7 @@ CI_TIMEOUT="${CI_TIMEOUT:-1800}"
 CI_LOG_DIR="${CI_LOG_DIR:-$ROOT_DIR/ci_logs}"
 
 export PYTHONWARNINGS=ignore
+export PYTHONUNBUFFERED=1             # a log shows how far a test got
 export MPLBACKEND=Agg                 # no display on a CI runner
 export CI_PYTHON CI_MPIRUN            # read by examples/GPTune-Demo/ci_gp_solvers.sh
 # Open MPI in a container: the single-copy mechanism of its shared-memory
@@ -161,11 +162,52 @@ ci_list() {
     done
 }
 
+# The process ids of the descendants of a process.
+ci_descendants() {
+    local p
+    for p in $(pgrep -P "$1" 2>/dev/null); do
+        echo "$p"
+        ci_descendants "$p"
+    done
+}
+
+# ci_run_limited <seconds> <command line>: runs the command line and returns
+# its exit status.  At the time limit every Python process of the test prints
+# the stack of each of its threads, which shows where a tuner or one of its
+# MPI workers hangs; then the processes of the test are killed and the status
+# is 124.  (The stacks are printed on SIGUSR1 by Python's faulthandler, which
+# the sitecustomize module written by ci_main registers in every process.)
+ci_run_limited() {
+    local limit=$1 cmd=$2 pid p procs t0=$SECONDS
+    PYTHONPATH="$CI_LOG_DIR/site${PYTHONPATH:+:$PYTHONPATH}" bash -c "$cmd" &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null; do
+        if [ $((SECONDS - t0)) -ge "$limit" ]; then
+            procs="$pid $(ci_descendants "$pid")"
+            echo "ci: time limit of $limit s reached; the Python processes of the test and their stacks:"
+            for p in $procs; do
+                case "$(ps -o comm= -p "$p" 2>/dev/null)" in
+                    *python*)
+                        echo "ci: process $(ps -o pid=,args= -p "$p" 2>/dev/null)"
+                        kill -USR1 "$p" 2>/dev/null
+                        sleep 1 ;;
+                esac
+            done
+            for p in $procs; do kill -KILL "$p" 2>/dev/null; done
+            wait "$pid" 2>/dev/null
+            return 124
+        fi
+        sleep 1
+    done
+    wait "$pid"
+}
+
 ci_main() {
     local numbers k i log status missing t0 dt npass=0 nfail=0 nskip=0 failed=""
     if [ "$1" = "list" ]; then ci_list; return 0; fi
     numbers=$(ci_select "$1") || exit 2
-    mkdir -p "$CI_LOG_DIR"
+    mkdir -p "$CI_LOG_DIR/site"
+    printf 'import faulthandler, signal\nfaulthandler.register(signal.SIGUSR1, all_threads=True)\n' > "$CI_LOG_DIR/site/sitecustomize.py"
     for k in $numbers; do
         i=$((k - 1))
         if [ "$i" -lt 0 ] || [ "$i" -ge ${#T_CMD[@]} ]; then
@@ -183,8 +225,7 @@ ci_main() {
         (
             cd "$ROOT_DIR/${T_DIR[$i]}" || exit 97
             ci_meta . || exit 98
-            # shellcheck disable=SC2086
-            timeout "$CI_TIMEOUT" bash -c "${T_CMD[$i]}"
+            ci_run_limited "$CI_TIMEOUT" "${T_CMD[$i]}"
         ) > "$log" 2>&1
         status=$?
         ci_restore "$ROOT_DIR/${T_DIR[$i]}"
