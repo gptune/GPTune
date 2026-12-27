@@ -115,7 +115,7 @@ class Computer(object):
 
             else:
                 tmp = np.empty( shape=(len(P2), problem.DO))
-                tmp[:] = np.NaN
+                tmp[:] = np.nan
                 O.append(tmp.astype(np.double))   #YL: NaN indicates that the evaluation data is needed by GPTune
 
                 if history_db is not None:
@@ -192,7 +192,7 @@ class Computer(object):
                     O2 = self.model_predict_objective_onetask(problem=problem, i_am_manager=True, T2=T2, P2=P2, D2=D2, history_db=history_db, options=options, model_transfer=models_transfer[i-num_target_tasks], source = "RCI_model")
                 else:
                     tmp = np.empty( shape=(len(P2), problem.DO))
-                    tmp[:] = np.NaN
+                    tmp[:] = np.nan
                     O.append(tmp.astype(np.double))   #YL: NaN indicates that the evaluation data is needed by GPTune
 
                     if history_db is not None:

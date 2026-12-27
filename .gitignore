@@ -1,3 +1,6 @@
 __pycache__
 *.pyc
 *.pkl
+# output of .ci_tests.sh
+ci_logs/
+examples/GPTune-Demo/ci_gp/

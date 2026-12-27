@@ -1,0 +1,201 @@
+name: GitHub CI tests
+
+on: [push, pull_request]
+
+jobs:
+  # GPTune is installed once per configuration and the tests of .ci_tests.sh
+  # run against it (./.ci_tests.sh list shows them).  A test that needs
+  # something the configuration lacks reports SKIP.
+  test:
+    name: Build and test (${{ matrix.config.name }})
+    # Pinned, as in SuperLU_DIST and ButterflyPACK: ubuntu-latest is Ubuntu
+    # 26.04 since late 2026, which has no libparmetis-dev package and ships
+    # Open MPI 5 instead of 4.1.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          # The lite version of the README: Python packages only, no MPI.
+          - name: lite
+            requirements: requirements_lite.txt
+            mpi: false
+            solvers: false
+            tests: demo
+          # The full version: Open MPI, ScaLAPACK, mpi4py, the C library of
+          # the LCM model (lib_gptuneclcm) and the PDGEQRF driver, PyGMO.
+          - name: openmpi
+            requirements: requirements.txt
+            mpi: true
+            solvers: false
+            tests: demo band parallel mo scalapack rci
+          # The single-task GP models of george with their solvers: sparse
+          # matrices with SuperLU_DIST (Wendland kernels, INLA), HODLR and H2
+          # matrices with ButterflyPACK, both through their Python interfaces.
+          - name: gp-solvers
+            requirements: requirements_lite.txt
+            mpi: true
+            solvers: true
+            tests: sparse hmat
+
+    env:
+      OMP_NUM_THREADS: 1
+      # The Python interfaces of the solvers (configuration gp-solvers)
+      SUPERLU_PYTHON_LIB_PATH: ${{ github.workspace }}/deps/superlu_dist/build/lib/PYTHON
+      BPACK_PYTHON_LIB_PATH: ${{ github.workspace }}/deps/ButterflyPACK/build/lib
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gfortran cmake git jq python3-venv python3-dev
+          if [ "${{ matrix.config.mpi }}" = true ]; then
+            sudo apt-get install -y openmpi-bin libopenmpi-dev libopenblas-dev libscalapack-openmpi-dev
+          fi
+          if [ "${{ matrix.config.solvers }}" = true ]; then
+            sudo apt-get install -y libmetis-dev libparmetis-dev
+          fi
+
+      # The wheels pip builds from source distributions (ConfigSpace, mpi4py,
+      # opentuner, ...) are kept; george and the other packages installed from
+      # GitHub are built from their latest commit at every run.
+      - name: Cache pip
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ matrix.config.name }}-ubuntu-24.04-${{ hashFiles('requirements*.txt') }}-v1
+
+      - name: Install Python packages
+        run: |
+          # Ubuntu's Python refuses "pip install" outside a virtual environment
+          python3 -m venv "$HOME/gptune-env"
+          . "$HOME/gptune-env/bin/activate"
+          # the later steps (CMake's search for Python and pybind11 included) use it
+          echo "$HOME/gptune-env/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$HOME/gptune-env" >> "$GITHUB_ENV"
+          python -m pip install --upgrade pip setuptools wheel
+          # ConfigSpace 0.6.0 asks for oldest-supported-numpy, i.e. NumPy 1.x,
+          # in its isolated build, and the extension built so cannot be
+          # imported with NumPy 2: build it against the NumPy that is used.
+          python -m pip install numpy cython
+          python -m pip install --no-build-isolation --no-deps "ConfigSpace==0.6.0"
+          if [ "${{ matrix.config.mpi }}" = true ]; then export MPICC=mpicc CC=mpicc; fi
+          python -m pip install -r ${{ matrix.config.requirements }}
+          if [ "${{ matrix.config.name }}" = openmpi ]; then
+            # requirements.txt lists PyGMO for Python <= 3.8 only
+            python -m pip install "pygmo>=2.19.5"
+          fi
+          if [ "${{ matrix.config.solvers }}" = true ]; then
+            # besides requirements_lite.txt: the sampler of the GP drivers, mpi4py
+            python -m pip install openturns
+            python -m pip install --no-binary=mpi4py "mpi4py>=4.0.0"
+          fi
+          python -m pip list
+
+      # lib_gptuneclcm (the LCM model with ScaLAPACK) and pdqrdriver, left in
+      # build/, where GPTune/lcm.py and the PDGEQRF example look for them.
+      - name: Build the C library of GPTune
+        if: ${{ matrix.config.name == 'openmpi' }}
+        run: |
+          cmake -B build \
+            -DBUILD_SHARED_LIBS=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_Fortran_COMPILER=mpif90 \
+            -DCMAKE_C_FLAGS="-fopenmp" -DCMAKE_CXX_FLAGS="-fopenmp" \
+            -DCMAKE_Fortran_FLAGS="-fopenmp -fallow-argument-mismatch" \
+            -DTPL_BLAS_LIBRARIES=/usr/lib/x86_64-linux-gnu/libopenblas.so \
+            -DTPL_LAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/libopenblas.so \
+            -DTPL_SCALAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/libscalapack-openmpi.so
+          cmake --build build --parallel 4
+
+      # SuperLU_DIST and ButterflyPACK are built from the head of their
+      # default branches, which the GP models of george follow, and cached by
+      # commit: a new commit of either rebuilds it.
+      - name: Solver versions
+        if: ${{ matrix.config.solvers }}
+        id: solvers
+        run: |
+          echo "superlu=$(git ls-remote https://github.com/xiaoyeli/superlu_dist.git HEAD | cut -c1-12)" >> "$GITHUB_OUTPUT"
+          echo "bpack=$(git ls-remote https://github.com/liuyangzhuan/ButterflyPACK.git HEAD | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SuperLU_DIST
+        if: ${{ matrix.config.solvers }}
+        id: cache-superlu
+        uses: actions/cache@v6
+        with:
+          path: deps/superlu_dist
+          key: superlu_dist-${{ steps.solvers.outputs.superlu }}-ubuntu-24.04-v1
+
+      - name: Build SuperLU_DIST
+        if: ${{ matrix.config.solvers && steps.cache-superlu.outputs.cache-hit != 'true' }}
+        run: |
+          mkdir -p deps
+          git clone --depth 1 https://github.com/xiaoyeli/superlu_dist.git deps/superlu_dist
+          cd deps/superlu_dist
+          cmake -B build \
+            -DBUILD_SHARED_LIBS=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_Fortran_COMPILER=mpif90 \
+            -DCMAKE_C_FLAGS="-std=c11 -DPRNTlevel=0 -DPROFlevel=0 -DDEBUGlevel=0" \
+            -DCMAKE_CXX_FLAGS="-DAdd_ -DRELEASE" \
+            -DCMAKE_INSTALL_PREFIX="$PWD/build" -DCMAKE_INSTALL_LIBDIR=./lib \
+            -DTPL_BLAS_LIBRARIES=/usr/lib/x86_64-linux-gnu/libopenblas.so \
+            -DTPL_ENABLE_LAPACKLIB=ON \
+            -DTPL_LAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/libopenblas.so \
+            -DTPL_ENABLE_PARMETISLIB=ON \
+            -DTPL_PARMETIS_INCLUDE_DIRS=/usr/include \
+            -DTPL_PARMETIS_LIBRARIES="/usr/lib/libparmetis.so;/usr/lib/x86_64-linux-gnu/libmetis.so" \
+            -Denable_python=ON -Denable_tests=OFF
+          cmake --build build --parallel 4
+          cmake --install build
+
+      - name: Cache ButterflyPACK
+        if: ${{ matrix.config.solvers }}
+        id: cache-bpack
+        uses: actions/cache@v6
+        with:
+          path: deps/ButterflyPACK
+          key: butterflypack-${{ steps.solvers.outputs.bpack }}-ubuntu-24.04-v1
+
+      # Its Python interface needs pybind11, found through the python of the
+      # virtual environment.
+      - name: Build ButterflyPACK
+        if: ${{ matrix.config.solvers && steps.cache-bpack.outputs.cache-hit != 'true' }}
+        run: |
+          mkdir -p deps
+          git clone --depth 1 https://github.com/liuyangzhuan/ButterflyPACK.git deps/ButterflyPACK
+          cd deps/ButterflyPACK
+          cmake -B build \
+            -DBUILD_SHARED_LIBS=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -Denable_python=ON -Denable_openmp=ON \
+            -DCMAKE_C_COMPILER=mpicc -DCMAKE_CXX_COMPILER=mpicxx -DCMAKE_Fortran_COMPILER=mpif90 \
+            -DCMAKE_Fortran_FLAGS="-fallow-argument-mismatch" \
+            -DCMAKE_INSTALL_PREFIX="$PWD/build" -DCMAKE_INSTALL_LIBDIR=./lib \
+            -DTPL_BLAS_LIBRARIES=/usr/lib/x86_64-linux-gnu/libopenblas.so \
+            -DTPL_LAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/libopenblas.so \
+            -DTPL_SCALAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/libscalapack-openmpi.so
+          cmake --build build --parallel 4
+          cmake --install build
+
+      - name: Test (.ci_tests.sh)
+        run: |
+          # GPTune is used from the checkout
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          if [ "${{ matrix.config.mpi }}" != true ]; then export GPTUNE_LITE_MODE=1; fi
+          ./.ci_tests.sh "${{ matrix.config.tests }}"
+
+      - name: Upload the test logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-logs-${{ matrix.config.name }}
+          path: |
+            ci_logs
+            examples/GPTune-Demo/ci_gp
+          if-no-files-found: ignore

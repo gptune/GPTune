@@ -167,7 +167,7 @@ class gptunehybrid_worker(object):
                 #print ("evaluate_objective_onetask result: ", result)
             else:
                 tmp = np.empty( shape=(len(transform_X), self.problem.DO))
-                tmp[:] = np.NaN
+                tmp[:] = np.nan
                 modeling = "SLA_GP"
 
                 self.historydb.store_func_eval(problem = self.problem,\

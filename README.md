@@ -4,6 +4,8 @@
 
 # [**GPTune**](https://gptune.lbl.gov) 
 
+[![GitHub CI tests](https://github.com/gptune/GPTune/actions/workflows/test.yml/badge.svg)](https://github.com/gptune/GPTune/actions/workflows/test.yml)
+
 *GPTune* is an autotuning framework that relies on multitask and transfer learnings to help solve the underlying black-box optimization problem using Bayesian optimization methodologies.
 
 Table of Contents

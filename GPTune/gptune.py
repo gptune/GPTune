@@ -588,7 +588,7 @@ class GPTune(object):
         stats['time_model'] = time_model
         stats['time_search'] = time_search
         stats['time_loaddata'] = time_loaddata
-        stats['time_model_per_likelihoodeval'] = stats['time_model']/sum(stats["modeling_iteration"])
+        stats['time_model_per_likelihoodeval'] = stats['time_model']/max(sum(stats["modeling_iteration"]), 1)
 
         return (copy.deepcopy(self.data), modelers, stats)
 
@@ -614,7 +614,7 @@ class GPTune(object):
                                                                  tuning_parameter = P[i]):
                         xNorm = self.problem.PS.transform([P[i]])
                         tmp = np.empty( shape=(len(P[i]), self.problem.DO))
-                        tmp[:] = np.NaN
+                        tmp[:] = np.nan
 
                         self.historydb.store_func_eval(problem = self.problem,\
                                 task_parameter = Tgiven,\
@@ -1061,7 +1061,7 @@ class GPTune(object):
         stats['time_loaddata'] = time_loaddata
         stats['time_search'] = time_search
         stats['time_init'] = time_init
-        stats['time_model_per_likelihoodeval'] = stats['time_model']/sum(stats["modeling_iteration"])
+        stats['time_model_per_likelihoodeval'] = stats['time_model']/max(sum(stats["modeling_iteration"]), 1)
 
         return (copy.deepcopy(self.data), modelers, stats)
 
@@ -2402,7 +2402,7 @@ class GPTune(object):
         stats['time_loaddata'] = time_loaddata
         stats['time_search'] = time_search
         stats['time_init'] = time_init
-        stats['time_model_per_likelihoodeval'] = stats['time_model']/sum(stats["modeling_iteration"])
+        stats['time_model_per_likelihoodeval'] = stats['time_model']/max(sum(stats["modeling_iteration"]), 1)
 
         return (copy.deepcopy(self.data), modelers, stats)
 
@@ -2723,7 +2723,7 @@ class GPTune(object):
         stats['time_search'] = time_search
         stats['time_loaddata'] = time_loaddata
         stats['time_init'] = time_init
-        stats['time_model_per_likelihoodeval'] = stats['time_model']/sum(stats["modeling_iteration"])
+        stats['time_model_per_likelihoodeval'] = stats['time_model']/max(sum(stats["modeling_iteration"]), 1)
 
         return (copy.deepcopy(self.data), modelers, stats)
 
@@ -3219,7 +3219,7 @@ class GPTune(object):
         stats['time_loaddata'] = time_loaddata
         stats['time_search'] = time_search
         stats['time_init'] = time_init
-        stats['time_model_per_likelihoodeval'] = stats['time_model']/sum(stats["modeling_iteration"])
+        stats['time_model_per_likelihoodeval'] = stats['time_model']/max(sum(stats["modeling_iteration"]), 1)
 
         return (copy.deepcopy(self.data), modelers, stats)
 
@@ -3397,7 +3397,7 @@ class GPTune_MB(object):
         """
 
         np.set_printoptions(suppress=False, precision=4)
-        print('\n\n\n------Starting MB_LCM (multi-arm bandit with LCM) with %d loops for task' % (NS), Tgiven)
+        print('\n\n\n------Starting MB_LCM (multi-arm bandit with LCM) with %d loops for task' % (NLOOP), Tgiven)
 
         stats = {
             "time_total": 0,
@@ -3405,7 +3405,8 @@ class GPTune_MB(object):
             "time_fun": 0,
             "time_search": 0,
             "time_model": 0,
-            "time_loaddata": 0
+            "time_loaddata": 0,
+            "modeling_iteration": []
         }
         time_fun=0
         time_init=0
@@ -3478,7 +3479,7 @@ class GPTune_MB(object):
                 stats['time_init'] += stats0['time_init']
                 stats["modeling_iteration"] += stats0["modeling_iteration"]
 
-            stats['time_model_per_likelihoodeval'] = stats['time_model']/sum(stats["modeling_iteration"])
+            stats['time_model_per_likelihoodeval'] = stats['time_model']/max(sum(stats["modeling_iteration"]), 1)
 
             # bug fix: data1 will load all available data from GPTune.database, the following make srue that it only contains MLA samples generated at the current loop    
             for s in range(len(self.budgets)):  # loop over the budget levels
