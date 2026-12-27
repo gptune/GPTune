@@ -61,8 +61,8 @@ jobs:
             sudo apt-get install -y libmetis-dev libparmetis-dev
           fi
 
-      # The wheels pip builds from source distributions (ConfigSpace, mpi4py,
-      # opentuner, ...) are kept; george and the other packages installed from
+      # The wheels pip builds from source distributions (mpi4py, opentuner,
+      # ...) are kept; george and the other packages installed from
       # GitHub are built from their latest commit at every run.
       - name: Cache pip
         uses: actions/cache@v6
@@ -79,11 +79,6 @@ jobs:
           echo "$HOME/gptune-env/bin" >> "$GITHUB_PATH"
           echo "VIRTUAL_ENV=$HOME/gptune-env" >> "$GITHUB_ENV"
           python -m pip install --upgrade pip setuptools wheel
-          # ConfigSpace 0.6.0 asks for oldest-supported-numpy, i.e. NumPy 1.x,
-          # in its isolated build, and the extension built so cannot be
-          # imported with NumPy 2: build it against the NumPy that is used.
-          python -m pip install numpy cython
-          python -m pip install --no-build-isolation --no-deps "ConfigSpace==0.6.0"
           if [ "${{ matrix.config.mpi }}" = true ]; then export MPICC=mpicc CC=mpicc; fi
           python -m pip install -r ${{ matrix.config.requirements }}
           if [ "${{ matrix.config.solvers }}" = true ]; then

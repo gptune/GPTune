@@ -116,7 +116,9 @@ class cGP_constrained_gptune(cgpc.cGP_constrained):
         sys.stdout.flush()
 
         self.count_runs += 1
-        return np.array([y])
+        # cGP stores the value in one array element (NumPy 2 refuses an array
+        # there) and calls ravel() on it: return a NumPy scalar
+        return np.float64(np.ravel(y)[0])
 
 ####################################################################################################
 
@@ -141,6 +143,7 @@ def cGP(T, tp : TuningProblem, computer : Computer, options: Options, run_id="cG
     for i in range(len(T)):
         cgp_runner=cGP_constrained_gptune(t=T[i], tp=tp, computer=computer, options=options)
         (xs,ys)=cgp_runner.run()
+        timefun += cgp_runner.timefun
         tmp = xs.tolist()
         tmp1 = []
         for xx in tmp:

@@ -48,13 +48,12 @@ QR_RCI=examples/Scalapack-PDGEQRF_RCI
 # ---------------------------------------------------------------------------
 # Tuning of the analytical demo function.  Every driver prints the best
 # parameters and objective found ("Oopt").
-# (The tuner cGP is not run: with NumPy 2 it assigns a sequence to an array
-# element.)
 # ---------------------------------------------------------------------------
 ci_group demo
 add_test -   $DEMO "Oopt" $PY demo.py -optimization GPTune -ntask 2 -nrun 10
 add_test -   $DEMO "Oopt" $PY demo.py -optimization opentuner -ntask 1 -nrun 10
 add_test -   $DEMO "Oopt" $PY demo.py -optimization hpbandster -ntask 1 -nrun 10
+add_test -   $DEMO "Oopt" $PY demo.py -optimization cgp -ntask 1 -nrun 10
 # a coarse performance model as an extra feature of the surrogate
 add_test -   $DEMO "Oopt" $PY demo_perf_model.py -ntask 1 -nrun 10 -perfmodel 1 -plot 0
 # Wasserstein GP kernel
