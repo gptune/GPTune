@@ -86,10 +86,6 @@ jobs:
           python -m pip install --no-build-isolation --no-deps "ConfigSpace==0.6.0"
           if [ "${{ matrix.config.mpi }}" = true ]; then export MPICC=mpicc CC=mpicc; fi
           python -m pip install -r ${{ matrix.config.requirements }}
-          if [ "${{ matrix.config.name }}" = openmpi ]; then
-            # requirements.txt lists PyGMO for Python <= 3.8 only
-            python -m pip install "pygmo>=2.19.5"
-          fi
           if [ "${{ matrix.config.solvers }}" = true ]; then
             # besides requirements_lite.txt: the sampler of the GP drivers, mpi4py
             python -m pip install openturns
@@ -110,8 +106,21 @@ jobs:
             -DCMAKE_Fortran_FLAGS="-fopenmp -fallow-argument-mismatch" \
             -DTPL_BLAS_LIBRARIES=/usr/lib/x86_64-linux-gnu/libopenblas.so \
             -DTPL_LAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/libopenblas.so \
-            -DTPL_SCALAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/libscalapack-openmpi.so
+            -DTPL_SCALAPACK_LIBRARIES=/usr/lib/x86_64-linux-gnu/libscalapack-openmpi.so \
+            -DGPTUNE_INSTALL_PATH="$PWD/install"
           cmake --build build --parallel 4
+
+      # "make install" copies the Python files named in CMakeLists.txt: none of
+      # the package may be missing.  (The tests below use the checkout.)
+      - name: Install GPTune and check the installed package
+        if: ${{ matrix.config.name == 'openmpi' }}
+        run: |
+          cmake --install build
+          for f in GPTune/*.py; do
+            [ -f "install/$f" ] || { echo "not installed: $f (add it to GPTUNE_PYTHON_FILES in CMakeLists.txt)"; exit 1; }
+          done
+          ls install/GPTune
+          cd install && python -c "import GPTune.gptune, GPTune.callopentuner, GPTune.callhpbandster, GPTune.callcgp, GPTune.callhybrid, GPTune.crowdtune; from GPTune.__version__ import __version__; print('GPTune', __version__, 'imported from', GPTune.__file__)"
 
       # SuperLU_DIST and ButterflyPACK are built from the head of their
       # default branches, which the GP models of george follow, and cached by

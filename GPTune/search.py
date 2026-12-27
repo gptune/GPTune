@@ -312,7 +312,7 @@ class SurrogateProblem(object):
                 # print(o,self.models[o].M.kern.lengthscale)
                 (mu, var) = self.models[o].predict(x, tid=self.tid)
                 var = max(1e-18, var[0][0])
-                uhvi_pt[o] = (mu - np.sqrt(self.options['search_ucb_beta']* var))
+                uhvi_pt[o] = (mu[0][0] - np.sqrt(self.options['search_ucb_beta']* var))
             uhvi_pt = np.where(uhvi_pt > self.A, uhvi_pt, self.A)
             for o in range(self.problem.DO):
                 if(self.problem.OS[o].optimize== False): # if not optimized, set the data on that dimension to be constant

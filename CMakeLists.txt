@@ -234,9 +234,12 @@ mark_as_advanced(GPTUNE_INSTALL_PATH)
 set(GPTUNE_PYTHON_FILES
     GPTune/__init__.py
     GPTune/__version__.py
+    GPTune/callcgp.py
     GPTune/callhpbandster.py
+    GPTune/callhybrid.py
     GPTune/callopentuner.py
     GPTune/computer.py
+    GPTune/crowdtune.py
     GPTune/database.py
     GPTune/data.py
     GPTune/gptune.py

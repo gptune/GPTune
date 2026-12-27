@@ -147,11 +147,11 @@ def main():
     # options['search_multitask_threads'] = 1
     # options['search_threads'] = 16
 
-    ### disable the following lines to use product of individual EIs as a single-valued acquisition function
-    #options['search_algo'] = 'nsga2' #'maco' #'moead' #'nsga2' #'nspso'
-    #options['search_pop_size'] = 1000
-    #options['search_gen'] = 10
-    #options['search_more_samples'] = 5
+    ### a multi-objective search algorithm: both outputs are optimized (the single-objective default 'pso' needs search_af='UCB-HVI' for that)
+    options['search_algo'] = 'nsga2' #'maco' #'moead' #'nsga2' #'nspso'
+    options['search_pop_size'] = 1000
+    options['search_gen'] = 10
+    options['search_more_samples'] = 5
 
     # options['mpi_comm'] = None
     #options['mpi_comm'] = mpi4py.MPI.COMM_WORLD
@@ -193,8 +193,10 @@ def main():
             print('    Oopts ', fopts.tolist())  
 
     if True: # python plot
-        from pymoo.factory import get_problem
-        from pymoo.util.plotting import plot
+        try:
+            from pymoo.problems import get_problem # pymoo >= 0.6
+        except ImportError:
+            from pymoo.factory import get_problem
         problem = get_problem("tnk")
         pareto_front = problem.pareto_front()
         '''Plotting process'''

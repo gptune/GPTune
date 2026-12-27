@@ -14,13 +14,28 @@
 # derivative works, and perform publicly and display publicly, and to permit
 # other to do so.
 #
+import numpy as np
+# NumPy 2 removed np.NaN, which the compiled code of ConfigSpace <= 0.6.0 still
+# reads when it samples a configuration
+if not hasattr(np, 'NaN'):
+    np.NaN = np.nan
+
 import ConfigSpace
 import hpbandster
 import hpbandster.core.worker
 import hpbandster.core.nameserver
 import hpbandster.optimizers
+import serpent
 
-import numpy as np
+# HpBandSter sends each job (configuration and budget) to its worker through
+# Pyro4, serialized by serpent, which writes the repr of a number.  For a NumPy
+# scalar that is e.g. "np.float64(1.0)" since NumPy 2, which the worker cannot
+# read: the job is dropped without an error and the tuner waits forever.  Send
+# NumPy scalars as the Python numbers they hold.
+def _serialize_numpy_scalar(obj, serializer, out, level):
+    serializer._serialize(obj.item(), out, level)
+serpent.register_class(np.generic, _serialize_numpy_scalar)
+
 from autotune.problem import TuningProblem
 from GPTune.problem import Problem
 from GPTune.options import Options

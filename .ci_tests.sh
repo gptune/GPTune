@@ -48,13 +48,13 @@ QR_RCI=examples/Scalapack-PDGEQRF_RCI
 # ---------------------------------------------------------------------------
 # Tuning of the analytical demo function.  Every driver prints the best
 # parameters and objective found ("Oopt").
-# (The tuners HpBandSter and cGP are not run: they fail with NumPy 2.
-# ConfigSpace 0.6.0, which HpBandSter needs, uses the removed np.NaN, and cGP
-# assigns a sequence to an array element.)
+# (The tuner cGP is not run: with NumPy 2 it assigns a sequence to an array
+# element.)
 # ---------------------------------------------------------------------------
 ci_group demo
 add_test -   $DEMO "Oopt" $PY demo.py -optimization GPTune -ntask 2 -nrun 10
 add_test -   $DEMO "Oopt" $PY demo.py -optimization opentuner -ntask 1 -nrun 10
+add_test -   $DEMO "Oopt" $PY demo.py -optimization hpbandster -ntask 1 -nrun 10
 # a coarse performance model as an extra feature of the surrogate
 add_test -   $DEMO "Oopt" $PY demo_perf_model.py -ntask 1 -nrun 10 -perfmodel 1 -plot 0
 # Wasserstein GP kernel
@@ -74,10 +74,15 @@ ci_group parallel
 add_test mpi $DEMO "time_model" $PY demo_parallelperformance.py -ntask 2 -nrun 10 -distparallel 1
 
 # ---------------------------------------------------------------------------
-# Multi-objective tuning (NSGA-II of PyGMO in the search phase).
+# Multi-objective tuning with PyGMO in the search phase: NSGA-II on the
+# expected improvements, without and with constraints on the parameters and on
+# the outputs, and PSO on the hypervolume improvement (UCB-HVI).
 # ---------------------------------------------------------------------------
 ci_group mo
 add_test mpi,pygmo $MO "Oopts" $PY BNH_MO.py -nrun 12 -npilot 6
+add_test mpi,pygmo $MO "Oopts" $PY OSY_MO.py -nrun 12 -npilot 6
+add_test mpi,pygmo $MO "Oopts" $PY TNK_MO_constraint.py -nrun 12 -npilot 6
+add_test mpi,pygmo $MO "Oopts" $PY OSY_MO_constraint.py -nrun 12 -npilot 6 -constraint_mode 5
 
 # ---------------------------------------------------------------------------
 # Tuning of ScaLAPACK's PDGEQRF: the driver pdqrdriver is spawned with MPI by

@@ -190,8 +190,10 @@ def main():
             print('    Oopts ', fopts.tolist())  
 
     if True: # python plot
-        from pymoo.factory import get_problem
-        from pymoo.util.plotting import plot
+        try:
+            from pymoo.problems import get_problem # pymoo >= 0.6
+        except ImportError:
+            from pymoo.factory import get_problem
         problem = get_problem("tnk")
         pareto_front = problem.pareto_front()
         '''Plotting process'''
