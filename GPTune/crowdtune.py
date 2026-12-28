@@ -49,16 +49,34 @@ def QueryFunctionEvaluations(api_key:str=None,
     return function_evaluations_downloaded
 
 def UploadFunctionEvaluation(api_key:str=None,
-        function_evaluation:dict={}):
-    r = requests.post(url = self.crowd_repo_upload_url,
-            headers={"x-api-key":self.crowdtuning_api_key},
-            data={"tuning_problem_name":self.tuning_problem_name,
-                "function_evaluation_document":json.dumps(function_evaluation)},
+        function_evaluation:dict={},
+        tuning_problem_name:str=None,
+        tuning_problem_category:str=None):
+
+    import requests
+    import json
+
+    crowd_repo_upload_url = "http://gptune.lbl.gov/repo/direct-upload/"
+
+    # by default, the tuning problem named in the function evaluation record
+    if tuning_problem_name is None:
+        tuning_problem_name = function_evaluation.get("tuning_problem_name")
+
+    data = {"tuning_problem_name":tuning_problem_name,
+            "function_evaluation_document":json.dumps(function_evaluation)}
+    if tuning_problem_category is not None:
+        data["tuning_problem_category"] = tuning_problem_category
+
+    r = requests.post(url = crowd_repo_upload_url,
+            headers={"x-api-key":api_key},
+            data=data,
             verify=False)
     if r.status_code == 200:
         print ("direct upload success")
     else:
         print ("request status_code: ", r.status_code)
+
+    return r.status_code
 
 def QueryBestFunctionEvaluation(api_key:str=None,
         tuning_problem_name:str=None,
@@ -82,13 +100,13 @@ def QueryBestFunctionEvaluation(api_key:str=None,
     best_result = None
 
     for func_eval in function_evaluations:
-        if objective_name in func_eval["evaluation_results"]:
-            result = func_eval["evaluation_results"][objective_name]
+        if objective_name in func_eval["evaluation_result"]:
+            result = func_eval["evaluation_result"][objective_name]
             if best_result == None or result < best_result:
                 best_result = result
                 best_func_eval = func_eval
 
-    return func_eval
+    return best_func_eval
 
 def QueryPredictOutput(api_key:str=None,
         tuning_problem_name:str=None,
@@ -106,7 +124,7 @@ def QueryPredictOutput(api_key:str=None,
             configuration_space=configuration_space)
 
     if type(input_parameter) == dict:
-        import gptune
+        from GPTune import gptune
         return gptune.PredictOutput(
                 problem_space = problem_space,
                 modeler = modeler,
@@ -121,7 +139,7 @@ def QueryPredictOutput(api_key:str=None,
             tuning_parameter = problem_space["parameter_space"][i]
             input_parameter_dict[tuning_parameter["name"]] = input_parameter[i]
 
-        import gptune
+        from GPTune import gptune
         return gptune.PredictOutput(
                 problem_space = problem_space,
                 modeler = modeler,
@@ -143,7 +161,7 @@ def QuerySurrogateModel(api_key:str=None,
             problem_space = problem_space,
             configuration_space=configuration_space)
 
-    import gptune
+    from GPTune import gptune
     return gptune.BuildSurrogateModel(
             problem_space = problem_space,
             modeler = modeler,
@@ -165,12 +183,13 @@ def QuerySensitivityAnalysis(api_key:str=None,
             problem_space = problem_space,
             configuration_space=configuration_space)
 
-    import gptune
+    from GPTune import gptune
     return gptune.SensitivityAnalysis(
             problem_space = problem_space,
             modeler = modeler,
             method = method,
             input_task = input_task,
-            function_evaluations = function_evaluations
+            function_evaluations = function_evaluations,
+            num_samples = num_samples
             )
 

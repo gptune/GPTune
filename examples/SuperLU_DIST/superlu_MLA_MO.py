@@ -22,8 +22,8 @@ mpirun -n 1 python superlu_MLA_MO.py -nprocmin_pernode 1 -ntask 20 -nrun 800
 
 where:
 	-nprocmin_pernode is the minimum number of MPIs per node for launching the application code
-    -ntask is the number of different matrix sizes that will be tuned
-    -nrun is the number of calls per task 
+	-ntask is the number of different matrix sizes that will be tuned
+	-nrun is the number of calls per task 
 """
  
 ################################################################################
@@ -240,19 +240,19 @@ def main():
 
 
 		""" Print all input and parameter samples """	
-        import pymoo
-        from pymoo.util.nds.non_dominated_sorting import NonDominatedSorting
-        for tid in range(NI):
-            print("tid: %d"%(tid))
-            print("    problem:%s"%(data.I[tid][0]))
-            print("    Ps ", data.P[tid])
-            print("    Os ", data.O[tid].tolist())
-            front = NonDominatedSorting(method="fast_non_dominated_sort").do(data.O[tid], only_non_dominated_front=True)
-            # print('front id: ',front)
-            fopts = data.O[tid][front]
-            xopts = [data.P[tid][i] for i in front]
-            print('    Popts ', xopts)
-            print('    Oopts ', fopts.tolist())  	
+		import pymoo
+		from pymoo.util.nds.non_dominated_sorting import NonDominatedSorting
+		for tid in range(NI):
+			print("tid: %d"%(tid))
+			print("    problem:%s"%(data.I[tid][0]))
+			print("    Ps ", data.P[tid])
+			print("    Os ", data.O[tid].tolist())
+			front = NonDominatedSorting(method="fast_non_dominated_sort").do(data.O[tid], only_non_dominated_front=True)
+			# print('front id: ',front)
+			fopts = data.O[tid][front]
+			xopts = [data.P[tid][i] for i in front]
+			print('    Popts ', xopts)
+			print('    Oopts ', fopts.tolist())  	
 			
   
 def parse_args():

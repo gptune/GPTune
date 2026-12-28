@@ -800,6 +800,9 @@ class HistoryDB(dict):
             # Data can be loaded from the DB file (by reading) and/or the source_function_evaluations for TLA (provided by the user)
             # This num_loaded_data variable aggregates them, and if it's higher than 0, we update the data arrays, data.I/P/O.
             num_loaded_data = 0
+            loaded_uids = set() # (task id, uid) of the records loaded from the database file
+            PS_history = [[] for i in range(len(Tgiven))]
+            OS_history = [[] for i in range(len(Tgiven))]
 
             if os.path.exists(json_data_path) or function_evaluations != None:
                 historical_function_evaluations = []
@@ -878,6 +881,7 @@ class HistoryDB(dict):
                                         [func_eval["evaluation_result"][problem.OS[k].name] \
                                         for k in range(len(problem.OS))])
                                     num_loaded_data += 1
+                                    loaded_uids.add((task_id, func_eval.get("uid")))
                 else:
                     for func_eval in historical_function_evaluations:
                         if options != None and options["model_input_separation"] == True:
@@ -935,6 +939,7 @@ class HistoryDB(dict):
                                         [func_eval["evaluation_result"][problem.OS[k].name] \
                                         for k in range(len(problem.OS))])
                                     num_loaded_data += 1
+                                    loaded_uids.add((task_id, func_eval.get("uid")))
             else:
                 print ("[HistoryDB] Create a JSON file at " + json_data_path)
                 if self.file_synchronization_method == 'filelock':
@@ -995,6 +1000,9 @@ class HistoryDB(dict):
 
                         #if self.load_check == False or self.check_load_deps(func_eval):
                         task_id = len(Tgiven)-len(source_function_evaluations)+source_task_id
+                        # a record that was already loaded from the database file for this task is not loaded again
+                        if func_eval.get("uid") is not None and (task_id, func_eval.get("uid")) in loaded_uids:
+                            continue
                         parameter_arr = []
                         for k in range(len(problem.PS)):
                             if type(problem.PS[k]).__name__ == "Categoricalnorm":

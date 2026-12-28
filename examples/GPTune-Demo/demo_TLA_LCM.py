@@ -21,13 +21,15 @@
 """
 Example of invocation of this script:
 
-mpirun -n 1 python ./demo.py -nrun 20 -ntask 5 -perfmodel 0 -optimization GPTune
+mpirun -n 1 python ./demo_TLA_base.py -nrun 20 -tvalue 1.0
+mpirun -n 1 python ./demo_TLA_LCM.py -nrun 10 -tvalue 1.2
 
+The first command tunes the source task t=1.0 and writes gptune.db/GPTune-Demo-1.0.json.
+The second command tunes the target task together with the source task in one LCM model;
+the source task is evaluated with a surrogate model built from the source samples.
 where:
-    -ntask is the number of different matrix sizes that will be tuned
-    -nrun is the number of calls per task
-    -perfmodel is whether a coarse performance model is used
-    -optimization is the optimization algorithm: GPTune,opentuner,hpbandster
+    -nrun is the number of samples of the task
+    -tvalue is the task parameter t of the target task
 """
 
 
@@ -107,16 +109,13 @@ def LoadModels():
             x_observed.append(func_eval["tuning_parameter"]["x"])
             y_observed.append(func_eval["evaluation_result"]["y"])
 
-        metadata = {
-            "tuning_problem_name":"GPTune-Demo-1.0",
-            "modeler":"Model_GPy_LCM",
-            "task_parameter":[[1.0]],
+        problem_space = {
             "input_space": [{"name":"t","type":"real","transformer":"normalize","lower_bound":0.0,"upper_bound":10.0}],
             "parameter_space": [{"name":"x","type":"real","transformer":"normalize","lower_bound":0.0,"upper_bound":1.0}],
             "output_space": [{"name":"y","type":"real","transformer":"identity","lower_bound":float("-Inf"),"upper_bound":float("Inf")}]
         }
 
-        model_function = BuildSurrogateModel(metadata = metadata, function_evaluations = function_evaluations)
+        model_function = BuildSurrogateModel(problem_space = problem_space, modeler = "Model_GPy_LCM", input_task = [[1.0]], function_evaluations = function_evaluations)
 
     return
 

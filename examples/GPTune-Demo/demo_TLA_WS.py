@@ -21,13 +21,15 @@
 """
 Example of invocation of this script:
 
-mpirun -n 1 python ./demo.py -nrun 20 -ntask 5 -perfmodel 0 -optimization GPTune
+mpirun -n 1 python ./demo_TLA_base.py -nrun 20 -tvalue 1.0
+mpirun -n 1 python ./demo_TLA_WS.py -nrun 10 -tvalue 1.2
 
+The first command tunes the source task t=1.0 and writes gptune.db/GPTune-Demo-1.0.json.
+The second command tunes the target task with the weighted-sum transfer learning
+(TLA_I with TLA_method "Sum"), using a surrogate model built from the source samples.
 where:
-    -ntask is the number of different matrix sizes that will be tuned
-    -nrun is the number of calls per task
-    -perfmodel is whether a coarse performance model is used
-    -optimization is the optimization algorithm: GPTune,opentuner,hpbandster
+    -nrun is the number of samples of the task
+    -tvalue is the task parameter t of the target task
 """
 
 
@@ -98,16 +100,13 @@ def LoadModels():
             x_observed.append(func_eval["tuning_parameter"]["x"])
             y_observed.append(func_eval["evaluation_result"]["y"])
 
-        metadata = {
-            "tuning_problem_name":"GPTune-Demo",
-            "modeler":"Model_GPy_LCM",
-            "task_parameter":[[1.0]],
+        problem_space = {
             "input_space": [{"name":"t","type":"real","transformer":"normalize","lower_bound":0.0,"upper_bound":10.0}],
             "parameter_space": [{"name":"x","type":"real","transformer":"normalize","lower_bound":0.0,"upper_bound":1.0}],
             "output_space": [{"name":"y","type":"real","transformer":"identity","lower_bound":float("-Inf"),"upper_bound":float("Inf")}]
         }
 
-        model_function = BuildSurrogateModel(metadata = metadata, function_evaluations = function_evaluations)
+        model_function = BuildSurrogateModel(problem_space = problem_space, modeler = "Model_GPy_LCM", input_task = [[1.0]], function_evaluations = function_evaluations)
         model_functions.append(model_function)
 
     return model_functions
@@ -150,6 +149,7 @@ def main():
     options['model_processes'] = 1
     options['model_class'] = 'Model_GPy_LCM' #'Model_LCM'
     options['verbose'] = False
+    options['TLA_method'] = 'Sum'
     options.validate(computer=computer)
 
     giventask = [[round(tvalue,1)]]
@@ -158,8 +158,7 @@ def main():
 
     data = Data(problem)
     gt = GPTune(problem, computer=computer, data=data, options=options, historydb=historydb, driverabspath=os.path.abspath(__file__))
-    (data, modeler, stats) = gt.TLA3(NS=NS, Tgiven=giventask, NI=NI, NS1=npilot, models_transfer = LoadModels())
-    #(data, modeler, stats) = gt.TLA3(NS=NS, Tgiven=giventask, NI=NI, NS1=int(NS/2), models_transfer = None)
+    (data, modeler, stats) = gt.TLA_I(NS=NS, Tnew=giventask, models_transfer = LoadModels())
     # (data, modeler, stats) = gt.MLA(NS=NS, Tgiven=giventask, NI=NI, NS1=NS-1)
     print("stats: ", stats)
     """ Print all input and parameter samples """

@@ -90,7 +90,7 @@ add_test mpi,pygmo $MO "Oopts" $PY OSY_MO_constraint.py -nrun 12 -npilot 6 -cons
 # interface (rci).
 # ---------------------------------------------------------------------------
 ci_group scalapack
-add_test mpi $QR "Oopt" $PY scalapack_MLA.py -mmax 1000 -nmax 1000 -nprocmin_pernode 1 -ntask 2 -nrun 10 -jobid 0 -tla_I 0 -tla_II 0
+add_test mpi $QR "predicted Popt" $PY scalapack_MLA.py -mmax 1000 -nmax 1000 -nprocmin_pernode 1 -ntask 2 -nrun 10 -jobid 0 -tla_I 1 -tla_II 1
 ci_group rci
 add_test mpi $QR_RCI "Oopt" ModuleEnv=ci-x86_64-openmpi-gnu bash scalapack_MLA_RCI.sh -a 10 -b 2 -c 1000 -d 1000 -e 2
 

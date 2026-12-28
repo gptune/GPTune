@@ -38,6 +38,13 @@ export CI_PYTHON CI_MPIRUN            # read by examples/GPTune-Demo/ci_gp_solve
 # Open MPI in a container: the single-copy mechanism of its shared-memory
 # transport is not permitted there.
 export OMPI_MCA_btl_vader_single_copy_mechanism=none
+# The tuner and the processes it spawns talk through Open MPI's TCP transport.
+# The tests run on one node: keep it on the loopback interface, as with the
+# other interfaces of a CI runner or a workstation (docker0, ...) the
+# processes may not reach each other and the tuner hangs.
+if [ -z "${OMPI_MCA_btl_tcp_if_include:-}" ] && [ -z "${OMPI_MCA_btl_tcp_if_exclude:-}" ]; then
+    export OMPI_MCA_btl_tcp_if_include=lo
+fi
 
 MPIRUN="$CI_MPIRUN"
 if [ -n "$GPTUNE_LITE_MODE" ]; then

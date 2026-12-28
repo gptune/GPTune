@@ -132,7 +132,10 @@ case "$CASE" in
         # [minimum, maximum, initial] length scale and noise variance.  With the
         # GPTune defaults (initial length scale 1, noise variance down to 3e-7)
         # L-BFGS ends at a poor fit of this function (test RMSE above 1).
-        BPACK_RANGES=${CI_GP_BPACK_RANGES:--lengthscale 0.01 2.7 0.1 -noisevariance 1e-6 1e-2 1e-4}
+        # The floor of the noise variance keeps the kernel matrix numerically
+        # positive definite: with 1e-6 the compressed factorization can report a
+        # negative determinant and a wrong likelihood.
+        BPACK_RANGES=${CI_GP_BPACK_RANGES:--lengthscale 0.01 2.7 0.1 -noisevariance 1e-5 1e-2 1e-4}
         if [ "$CASE" = hodlr ]; then
             FORMAT=1
             bpack_workers 2 --xyzsort 1 --format 1 --sym 1 --IR_HODLR 10 --tol_comp 1e-10 --jitter_factor 0 \

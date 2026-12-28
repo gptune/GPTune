@@ -625,7 +625,7 @@ class GPTune(object):
                                 modeling = "Manual",\
                                 model_class = "Manual")
 
-                        new_RCI_sample == True
+                        new_RCI_sample = True
 
                 if (new_RCI_sample == True):
                     if (options['RCI_mode'] == True):
@@ -1542,9 +1542,21 @@ class GPTune(object):
 
     def TLA(self, NS, Tnew=None, models_transfer=None, source_function_evaluations=None, TLA_options = ["Regression", "LCM", "Stacking"], **kwargs):
 
-        return TLA_I(NS=NS, Tnew=Tnew, models_transfer=models_transfer, source_function_evaluations=source_function_evaluations, TLA_options=TLA_options)
+        return self.TLA_I(NS=NS, Tnew=Tnew, models_transfer=models_transfer, source_function_evaluations=source_function_evaluations, TLA_options=TLA_options)
 
     def TLA_I(self, NS, Tnew=None, models_transfer=None, source_function_evaluations=None, TLA_options = ["Regression", "LCM", "Stacking"], **kwargs):
+
+        # TLA_I_ appends the internal task parameter "tla_id" to the task space
+        # of the tuning problem. The user's task space is put back on return, so
+        # that the tuning problem can be used again (another TLA_I, TLA_II, MLA).
+        IS = self.problem.IS
+        try:
+            return self.TLA_I_(NS, Tnew=Tnew, models_transfer=models_transfer, source_function_evaluations=source_function_evaluations, TLA_options=TLA_options, **kwargs)
+        finally:
+            self.tuningproblem.update_input_space(IS)
+            self.problem.IS = IS
+
+    def TLA_I_(self, NS, Tnew=None, models_transfer=None, source_function_evaluations=None, TLA_options = ["Regression", "LCM", "Stacking"], **kwargs):
 
         # Unified TLA interface
         # This supports only one target task
@@ -3236,8 +3248,14 @@ class GPTune(object):
         time_loaddata=0
         T0=time.time_ns()
 
+        # Without Tsrc and source_function_evaluations, the tasks that this GPTune
+        # object has tuned (e.g., by MLA) are the source tasks, and their samples
+        # in self.data are used as they are.
+        use_tuner_data = False
         if Tsrc == None and source_function_evaluations == None:
-            raise Exception("No historical data is given for TLA_II")
+            if self.data.I is None or self.data.P is None or self.data.O is None:
+                raise Exception("No historical data is given for TLA_II")
+            use_tuner_data = True
 
         if Tsrc == None and source_function_evaluations != None:
             Tsrc = []
@@ -3249,7 +3267,7 @@ class GPTune(object):
 
         t3 = time.time_ns()
         """ Load history function evaluation data """
-        if self.historydb.load_func_eval == True:
+        if self.historydb.load_func_eval == True and use_tuner_data == False:
             # load function evaluations regardless of the modeling scheme of the sample
             self.historydb.load_history_func_eval(self.data, self.problem, Tgiven=Tsrc, function_evaluations=None, source_function_evaluations=source_function_evaluations, options=None)
         t4 = time.time_ns()

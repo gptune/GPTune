@@ -259,9 +259,9 @@ class Options(dict):
                     self['search_gen']=5      # needs to be smaller than default, otherwise pymoo is very slow
                     self['search_pop_size']=100                    
                     if(self["search_algo"] == 'l-bfgs-b' or self["search_algo"] == 'cmaes' or self["search_algo"] == 'dual_annealing' or self["search_algo"] == 'trust-constr' or self["search_algo"] == 'shgo'):
-                        self["search_algo"] == 'pso'
+                        self["search_algo"] = 'pso'
                     if(self["search_algo"] == 'nspso' or self["search_algo"] == 'maco'):
-                        self["search_algo"] == 'nsga2'   
+                        self["search_algo"] = 'nsga2'
 
             if ((self['model_class']=='Model_LCM' or self['model_class']=='Model_LCM_constrained') and self['RCI_mode']==True):
                 self['model_class']='Model_GPy_LCM'

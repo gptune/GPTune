@@ -55,7 +55,7 @@ problem_space = {
 print ("Run Sensitivity Analysis")
 
 # Sensitivity analysis interface, reading DB from the given DB file path
-import gptune
+from GPTune import gptune
 ret = gptune.SensitivityAnalysis(
     problem_space = problem_space,
     modeler="Model_GPy_LCM",
@@ -67,7 +67,7 @@ print (ret)
 
 '''
 # Sensitivity analysis interface, reading DB from the given tuning problem name
-import gptune
+from GPTune import gptune
 ret = gptune.SensitivityAnalysis(
     problem_space = problem_space,
     modeler="Model_GPy_LCM",
@@ -83,7 +83,7 @@ print (ret)
 with open("gptune.db/PDGEQRF.json", "r") as f_in:
     import json
     function_evaluations = json.load(f_in)["func_eval"]
-import gptune
+from GPTune import gptune
 ret = gptune.SensitivityAnalysis(
     problem_space = problem_space,
     modeler="Model_GPy_LCM",

@@ -18,12 +18,12 @@
 ################################################################################
 """
 Example of invocation of this script:
-mpirun -n 1 python superlu_MLA_complex.py -nprocmin_pernode 1 -ntask 20 -nrun 800 
+mpirun -n 1 python superlu_MLA_MO_complex.py -nprocmin_pernode 1 -ntask 20 -nrun 800 
 
 where:
 	-nprocmin_pernode is the minimum number of MPIs per node for launching the application code
-    -ntask is the number of different matrix sizes that will be tuned
-    -nrun is the number of calls per task 
+	-ntask is the number of different matrix sizes that will be tuned
+	-nrun is the number of calls per task 
 """
  
 ################################################################################
@@ -56,6 +56,12 @@ import math
 
 def objectives(point):                  # should always use this name for user-defined objective function
     
+	#########################################
+	##### constants defined in TuningProblem
+	nodes = point['nodes']
+	cores = point['cores']
+	#########################################
+
 	matrix = point['matrix']
 	COLPERM = point['COLPERM']
 	LOOKAHEAD = point['LOOKAHEAD']
@@ -101,7 +107,7 @@ def objectives(point):                  # should always use this name for user-d
 	
 def cst1(NSUP,NREL):
 	return NSUP >= NREL
-def cst2(lg2npernode,nprows):
+def cst2(lg2npernode,nprows,nodes):
 	return nodes * 2**lg2npernode >= nprows		
 def main():
 
@@ -147,12 +153,13 @@ def main():
 	PS = Space([COLPERM, LOOKAHEAD, lg2npernode, nprows, NSUP, NREL])
 	OS = Space([factor, solve])
 	constraints = {"cst1" : cst1, "cst2" : cst2}
+	constants={"nodes":nodes,"cores":cores}
 	models = {}
 
 	""" Print all input and parameter samples """	
 	print(IS, PS, OS, constraints, models)
 
-	problem = TuningProblem(IS, PS, OS, objectives, constraints, None)
+	problem = TuningProblem(IS, PS, OS, objectives, constraints, None, constants=constants)
 	computer = Computer(nodes = nodes, cores = cores, hosts = None)  
 
 	""" Set and validate options """	
@@ -194,19 +201,19 @@ def main():
 
 
 		""" Print all input and parameter samples """	
-        import pymoo
-        from pymoo.util.nds.non_dominated_sorting import NonDominatedSorting
-        for tid in range(NI):
-            print("tid: %d"%(tid))
-            print("    problem:%s"%(data.I[tid][0]))
-            print("    Ps ", data.P[tid])
-            print("    Os ", data.O[tid].tolist())
-            front = NonDominatedSorting(method="fast_non_dominated_sort").do(data.O[tid], only_non_dominated_front=True)
-            # print('front id: ',front)
-            fopts = data.O[tid][front]
-            xopts = [data.P[tid][i] for i in front]
-            print('    Popts ', xopts)
-            print('    Oopts ', fopts.tolist())  	
+		import pymoo
+		from pymoo.util.nds.non_dominated_sorting import NonDominatedSorting
+		for tid in range(NI):
+			print("tid: %d"%(tid))
+			print("    problem:%s"%(data.I[tid][0]))
+			print("    Ps ", data.P[tid])
+			print("    Os ", data.O[tid].tolist())
+			front = NonDominatedSorting(method="fast_non_dominated_sort").do(data.O[tid], only_non_dominated_front=True)
+			# print('front id: ',front)
+			fopts = data.O[tid][front]
+			xopts = [data.P[tid][i] for i in front]
+			print('    Popts ', xopts)
+			print('    Oopts ', fopts.tolist())  	
 			
   
 def parse_args():

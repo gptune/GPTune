@@ -116,9 +116,12 @@ class cGP_constrained_gptune(cgpc.cGP_constrained):
         sys.stdout.flush()
 
         self.count_runs += 1
-        # cGP stores the value in one array element (NumPy 2 refuses an array
-        # there) and calls ravel() on it: return a NumPy scalar
-        return np.float64(np.ravel(y)[0])
+        # cGP maximizes its objective (its expected improvement is measured from
+        # the largest sample) while GPTune minimizes: cGP is given -y, and
+        # cGP() below changes the sign back.  cGP stores the value in one array
+        # element (NumPy 2 refuses an array there) and calls ravel() on it:
+        # return a NumPy scalar.
+        return np.float64(-np.ravel(y)[0])
 
 ####################################################################################################
 
@@ -143,6 +146,7 @@ def cGP(T, tp : TuningProblem, computer : Computer, options: Options, run_id="cG
     for i in range(len(T)):
         cgp_runner=cGP_constrained_gptune(t=T[i], tp=tp, computer=computer, options=options)
         (xs,ys)=cgp_runner.run()
+        ys = -ys # back to the objective values (see f_truth)
         timefun += cgp_runner.timefun
         tmp = xs.tolist()
         tmp1 = []
